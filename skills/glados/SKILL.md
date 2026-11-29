@@ -115,8 +115,9 @@ speaks a phrase from the approval pool. With `tts.hooks.<project>.input: true`, 
 `request_user_input_async`, `question` and `question_async`, including qualified names. With
 `tts.hooks.<project>.start: true`, the `SessionStart` hook speaks a welcome phrase when a session
 begins, skipping context compaction and clearing. With `tts.hooks.<project>.failure: true`, a
-`Failure` event speaks a phrase when a turn ends in error, which includes failed journal
-maintenance. All alerts are independent of completion throttling and avoid an immediate repeat
+`Failure` event speaks a phrase when an adapter reports an error. OpenCode reports failed tool
+executions and failed turns; a journal command that returns an error as ordinary tool output may
+not trigger an alert. All alerts are independent of completion throttling and avoid an immediate repeat
 within the same agent, project and category, including across sessions. Alerts contain no tool
 arguments, question text, error text or command details. Existing voice authorization and all
 directory/privacy gates apply. Hooks return `{}`; approval decisions, user answers and failure
