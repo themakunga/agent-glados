@@ -1,9 +1,10 @@
 ---
 name: glados
 description: >-
-  Configure GLaDOS phrase renewal, scoped completion speech and Codex approval/input alerts. Use for
-  GLaDOS installation, daily catalog renewal, lifecycle integration, validation or integration
-  removal. Renew phrases and play already-authorized speech without repeated confirmation.
+  Configure GLaDOS phrase renewal, scoped completion speech and Codex/OpenCode approval, input,
+  welcome and failure alerts. Use for GLaDOS installation, daily catalog renewal, lifecycle
+  integration, validation or integration removal. Renew phrases and play already-authorized speech
+  without repeated confirmation.
 metadata:
   repo: agent-glados
   source_path: skills/glados
@@ -28,7 +29,8 @@ separate amgmt copy. Verify the installed files and Codex discovery after syncin
 ## Permissions
 
 An enabled, valid configuration and existing runtime voice authorization are standing authorization
-for eligible completion playback and explicitly enabled Codex approval alerts. Renew due phrases and
+for eligible completion playback and explicitly enabled Codex/OpenCode approval, input, welcome and
+failure alerts. Renew due phrases and
 let registered completion adapters play them without asking permission per phrase, command, task or
 session. Catalog and local state writes needed by this workflow are included. Review validation
 yourself and continue the user's task without renewal or playback progress messages or success
@@ -92,30 +94,37 @@ disabled nested projects remain silent. Missing session identity or matching phr
 Runtime state is local; playback is limited to once per 30 seconds per agent session, including
 parallel completion requests. Other agents remain silent unless their voice is enabled.
 
-## Approval and input phrases
+## Alert phrases
 
-Keep at least ten distinct, generic English phrases for each of `permission` and `input` in
-`.glados/alerts.yaml`. These pools do not expire with daily completion phrases. The packaged
-`templates/alerts.example.yaml` provides ten phrases per category when the file is absent. The daily
-`due` command validates the minimum count, uniqueness and normalized text. Preserve existing valid
-phrases when replenishing a pool, and respect `tts.max_length`. Submit the complete two-pool JSON
-object through the helper:
+Keep at least ten distinct, generic English phrases for each of `permission`, `input`, `start` and
+`failure` in `.glados/alerts.yaml`. These pools do not expire with daily completion phrases. The
+packaged `templates/alerts.example.yaml` provides ten or more phrases per category when the file is
+absent. The daily `due` command validates the minimum count, uniqueness and normalized text.
+Preserve existing valid phrases when replenishing a pool, and respect `tts.max_length`. Submit the
+complete four-pool JSON object through the helper:
 
 ```sh
 python scripts/glados.py --agent codex renew-alerts < /tmp/glados-alerts.json
 ```
 
-## Codex attention alerts
+## Codex and OpenCode attention alerts
 
 For projects with `tts.hooks.<project>.permission: true`, the registered `PermissionRequest` hook
 speaks a phrase from the approval pool. With `tts.hooks.<project>.input: true`, a narrowly matched
-`PreToolUse` hook speaks from the input pool for `request_user_input` and
-`request_user_input_async`, including qualified names. Both alerts are independent of completion
-throttling and avoid an immediate repeat within the same agent, project and category, including
-across sessions. Alerts contain no tool arguments, question text or command details. Existing voice
-authorization and all directory/privacy gates apply. Hooks return `{}`; approval decisions and user
-answers remain entirely native. Register through the integration procedure and review native
-`/hooks` trust.
+`PreToolUse` hook speaks from the input pool for `request_user_input`,
+`request_user_input_async`, `question` and `question_async`, including qualified names. With
+`tts.hooks.<project>.start: true`, the `SessionStart` hook speaks a welcome phrase when a session
+begins, skipping context compaction and clearing. With `tts.hooks.<project>.failure: true`, a
+`Failure` event speaks a phrase when a turn ends in error, which includes failed journal
+maintenance. All alerts are independent of completion throttling and avoid an immediate repeat
+within the same agent, project and category, including across sessions. Alerts contain no tool
+arguments, question text, error text or command details. Existing voice authorization and all
+directory/privacy gates apply. Hooks return `{}`; approval decisions, user answers and failure
+handling remain entirely native. Codex registers `SessionStart` through the integration procedure
+and reviews native `/hooks` trust. OpenCode loads the declarative `glados` plugin from
+`~/.config/opencode/plugins/glados`; the plugin maps prompt admission, the `question` tool,
+permission evaluation, session creation, failed execution and successful execution to the same hook
+payloads. Codex 0.169.0 has no turn-failure hook, so the failure pool speaks only in OpenCode.
 
 Report validation, renewal or playback errors in text. Do not claim execution merely because hooks
 or skills are installed. Written responses follow the user's language; catalog phrases remain

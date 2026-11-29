@@ -16,6 +16,8 @@ tts:
       completion: false
       permission: false
       input: false
+      start: false
+      failure: false
 projects:
   - name: example
     path: ~/Projects/example

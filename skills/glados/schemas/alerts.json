@@ -3,9 +3,11 @@
   "type": "object",
   "properties": {
     "permission": { "$ref": "#/$defs/pool" },
-    "input": { "$ref": "#/$defs/pool" }
+    "input": { "$ref": "#/$defs/pool" },
+    "start": { "$ref": "#/$defs/pool" },
+    "failure": { "$ref": "#/$defs/pool" }
   },
-  "required": ["permission", "input"],
+  "required": ["permission", "input", "start", "failure"],
   "additionalProperties": false,
   "$defs": {
     "pool": {

@@ -84,13 +84,15 @@ pkgs.python3.withPackages (ps: [ ps.pyyaml ps.jsonschema ])
    Ejecuta el registro solo cuando la comprobación anterior funcione. Revisa la vista previa,
    confirma el registro y completa la aprobación nativa de hooks del agente cuando corresponda.
    Reinicia la sesión y verifica el comportamiento real. Registrar hooks no demuestra que se hayan
-   ejecutado.
+   ejecutado. OpenCode no usa `integrate.py`: carga el plugin declarativo
+   `~/.config/opencode/plugins/glados`, que envía los mismos eventos al comando `glados-agent`.
 
 ### Agentes e integración
 
 | Agente                     | Adaptador incluido                      | Verificación necesaria                                                     |
 | -------------------------- | --------------------------------------- | -------------------------------------------------------------------------- |
 | Codex                      | Request, approval and completion        | Eventos, confianza nativa y sesión nueva.                                  |
+| OpenCode                   | Request, approval, input and completion | Plugin cargado, eventos y sesión nueva.                                    |
 | Claude Code                | Solicitud y finalización                | Eventos y sesión nueva.                                                    |
 | Hermes                     | Antes y después de la llamada al modelo | Compatibilidad de la versión instalada y aprobación de hooks.              |
 | Gemini, OpenClaw, ZeroClaw | Descubrimiento de la skill              | Renovación siguiendo sus instrucciones; sin adaptador automático incluido. |
@@ -114,8 +116,12 @@ configurable document.
 - The agent writes two phrases per enabled project once per local day; the helper validates and
   saves the catalog. There is no generation service, model API or scheduler.
 - Daily phrases expire after seven days during that project's renewal.
+- For an explicitly requested same-day replacement, use `renew PROJECT --force`; automatic renewal
+  remains limited to once per day.
 - Completion speech is limited to allowed directories and once every 30 seconds per agent session.
   Project-enabled Codex approval alerts are independent; private or disabled projects remain silent.
+- Playback avoids the previous phrase for the same agent and project when alternatives exist,
+  including across sessions. Only successful playback updates this local history.
 - Renewal and voice permissions are separate. The journal keeps its own workflow and does not
   control phrases or audio.
 
@@ -174,13 +180,16 @@ pkgs.python3.withPackages (ps: [ ps.pyyaml ps.jsonschema ])
 
    Run registration only after the preceding check succeeds. Review the preview, confirm
    registration and complete the agent's native hook approval where required. Restart the session
-   and verify actual behavior. Registered hooks do not establish that they have executed.
+   and verify actual behavior. Registered hooks do not establish that they have executed. OpenCode
+   does not use `integrate.py`: it loads the declarative `~/.config/opencode/plugins/glados` plugin,
+   which forwards the same events to `glados-agent`.
 
 ### Agents and integration
 
 | Agent                      | Included adapter                        | Required verification                                          |
 | -------------------------- | --------------------------------------- | -------------------------------------------------------------- |
 | Codex                      | Request, approval, input and completion | Events, native trust and a fresh session.                      |
+| OpenCode                   | Request, approval, input and completion | Plugin loaded, events and a fresh session.                     |
 | Claude Code                | Request and completion                  | Events and a fresh session.                                    |
 | Hermes                     | Before and after the model call         | Installed-version compatibility and hook approval.             |
 | Gemini, OpenClaw, ZeroClaw | Skill discovery                         | Renewal by following the skill; no automatic adapter included. |

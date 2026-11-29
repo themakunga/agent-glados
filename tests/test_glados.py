@@ -104,7 +104,46 @@ class CatalogTests(unittest.TestCase):
         hooks = json.loads((self.home / ".codex/hooks.json").read_text())["hooks"]
         self.assertIn("PermissionRequest", hooks)
         self.assertEqual(hooks["PermissionRequest"][0]["hooks"][0]["timeout"], 300)
+        self.assertIn("SessionStart", hooks)
         self.assertEqual(hooks["PreToolUse"][0]["matcher"], g.INPUT_TOOLS)
+
+    def test_welcome_and_failure_hooks_use_their_pools(self):
+        self.config["tts"]["enable"] = True
+        settings = self.config["tts"]["hooks"]["example"]
+        settings.update(start=True, failure=True)
+        pools = g.alerts_at(self.vault)
+        with (
+            patch.object(g.shutil, "which", return_value="glados-say"),
+            patch.object(g.random, "choice", side_effect=lambda pool: pool[0]),
+            patch.object(g.subprocess, "run") as run,
+        ):
+            payload = {"cwd": str(self.project), "session_id": "session"}
+            self.assertEqual(
+                g.hook(
+                    self.vault, self.config, "codex", dict(payload, hook_event_name="SessionStart")
+                ),
+                {},
+            )
+            self.assertIn(run.call_args.args[0][1], pools["start"])
+            self.assertEqual(
+                g.hook(self.vault, self.config, "codex", dict(payload, hook_event_name="Failure")),
+                {},
+            )
+            self.assertIn(run.call_args.args[0][1], pools["failure"])
+            self.assertEqual(run.call_count, 2)
+            for source in ("compact", "clear"):
+                g.hook(
+                    self.vault,
+                    self.config,
+                    "codex",
+                    dict(payload, hook_event_name="SessionStart", source=source),
+                )
+            self.assertEqual(run.call_count, 2)
+            settings["start"] = False
+            g.hook(self.vault, self.config, "codex", dict(payload, hook_event_name="SessionStart"))
+            settings["failure"] = False
+            g.hook(self.vault, self.config, "codex", dict(payload, hook_event_name="Failure"))
+            self.assertEqual(run.call_count, 2)
 
     def test_alert_banks_remain_available_after_completion_renewal(self):
         pools = g.alerts_at(self.vault)
@@ -218,6 +257,40 @@ class CatalogTests(unittest.TestCase):
             g.hook(self.vault, self.config, "codex", dict(payload, session_id=None))
             g.hook(self.vault, self.config, "claude-code", payload)
             self.assertEqual(run.call_count, 3)
+
+    def test_opencode_adapter_uses_the_same_scoped_alerts(self):
+        self.config["agents"]["opencode"] = {"enable": True, "tts_enable": True}
+        self.config["tts"]["enable"] = True
+        self.config["tts"]["hooks"]["example"].update(permission=True, input=True)
+        self.save()
+        with (
+            patch.object(g.shutil, "which", return_value="glados-say"),
+            patch.object(g.subprocess, "run") as run,
+        ):
+            for event, extra in (
+                ("PermissionRequest", {}),
+                ("PreToolUse", {"tool_name": "question"}),
+                ("PreToolUse", {"tool_name": "functions.question_async"}),
+            ):
+                payload = {
+                    "hook_event_name": event,
+                    "cwd": str(self.project),
+                    "session_id": "session",
+                    **extra,
+                }
+                self.assertEqual(g.hook(self.vault, self.config, "opencode", payload), {})
+            self.assertEqual(run.call_count, 3)
+        context = g.hook(
+            self.vault,
+            self.config,
+            "opencode",
+            {
+                "hook_event_name": "UserPromptSubmit",
+                "cwd": str(self.project),
+                "session_id": "session",
+            },
+        )
+        self.assertIn("additionalContext", context["hookSpecificOutput"])
 
     def test_permission_request_speaks_without_an_approval_decision(self):
         self.config["tts"]["enable"] = True
@@ -351,6 +424,23 @@ class CatalogTests(unittest.TestCase):
         g.atomic(self.vault / ".glados/phrases.yaml", g.yaml.safe_dump(data))
         self.assertEqual(g.due(self.vault, self.config, "codex"), ["example"])
 
+    def test_explicit_same_day_renewal_replaces_current_slots(self):
+        renew_once(self.vault)
+        original = g.catalog_at(self.vault, self.config)
+        proposals = [
+            {"phrase": "Your configuration has developed expectations.", "topic": "configuration"},
+            {
+                "phrase": "Another setting. Such confidence in punctuation.",
+                "topic": "configuration",
+            },
+        ]
+        self.assertFalse(g.renew(self.vault, "codex", "example", proposals))
+        self.assertTrue(g.renew(self.vault, "codex", "example", proposals, force=True))
+        data = g.catalog_at(self.vault, self.config)
+        self.assertEqual([p["id"] for p in data["phrases"]], [p["id"] for p in original["phrases"]])
+        self.assertEqual([p["phrase"] for p in data["phrases"]], [p["phrase"] for p in proposals])
+        self.assertEqual(data["renewed"], original["renewed"])
+
     def test_invalid_proposals_preserve_catalog(self):
         g.renew(self.vault, "codex", "example", [])
         path = self.vault / ".glados/phrases.yaml"
@@ -429,6 +519,62 @@ class CatalogTests(unittest.TestCase):
             link = self.project / "escape"
             link.symlink_to(self.home, target_is_directory=True)
             self.assertFalse(g.speak(self.vault, self.config, "codex", str(link), "other"))
+
+    def test_no_consecutive_phrase_across_completions_and_sessions(self):
+        renew_once(self.vault)
+        self.config["tts"]["enable"] = True
+        self.config["tts"]["hooks"]["example"]["completion"] = True
+        with (
+            patch.object(g.shutil, "which", return_value="glados-say"),
+            patch.object(g.subprocess, "run") as run,
+            patch.object(g.random, "choice", side_effect=lambda pool: pool[0]),
+            patch.object(g.time, "time") as clock,
+        ):
+            for now, session in ((1000, "session"), (1091, "session"), (1092, "other")):
+                clock.return_value = now
+                self.assertTrue(
+                    g.speak(self.vault, self.config, "codex", str(self.project), session)
+                )
+            phrases = [call.args[0][1] for call in run.call_args_list]
+            self.assertNotEqual(phrases[0], phrases[1])
+            self.assertEqual(phrases[0], phrases[2])
+
+    def test_failed_playback_does_not_advance_phrase_or_throttle(self):
+        renew_once(self.vault)
+        self.config["tts"]["enable"] = True
+        self.config["tts"]["hooks"]["example"]["completion"] = True
+        with (
+            patch.object(g.shutil, "which", return_value="glados-say"),
+            patch.object(g.subprocess, "run") as run,
+            patch.object(g.random, "choice", side_effect=lambda pool: pool[0]),
+            patch.object(g.time, "time", return_value=1000) as clock,
+        ):
+            self.assertTrue(g.speak(self.vault, self.config, "codex", str(self.project), "s"))
+            clock.return_value = 1091
+            run.side_effect = g.subprocess.CalledProcessError(1, "glados-say")
+            with self.assertRaises(g.subprocess.CalledProcessError):
+                g.speak(self.vault, self.config, "codex", str(self.project), "s")
+            failed_phrase = run.call_args.args[0][1]
+            run.side_effect = None
+            self.assertTrue(g.speak(self.vault, self.config, "codex", str(self.project), "s"))
+            self.assertEqual(run.call_args.args[0][1], failed_phrase)
+
+    def test_single_phrase_remains_usable(self):
+        renew_once(self.vault)
+        self.config["tts"]["enable"] = True
+        self.config["tts"]["hooks"]["example"]["completion"] = True
+        data = g.catalog_at(self.vault, self.config)
+        data["phrases"][1]["enable"] = False
+        g.atomic(self.vault / ".glados/phrases.yaml", g.yaml.safe_dump(data))
+        with (
+            patch.object(g.shutil, "which", return_value="glados-say"),
+            patch.object(g.subprocess, "run") as run,
+        ):
+            for session in ("one", "two"):
+                self.assertTrue(
+                    g.speak(self.vault, self.config, "codex", str(self.project), session)
+                )
+            self.assertEqual(run.call_args_list[0].args, run.call_args_list[1].args)
 
     def test_empty_catalog_marker(self):
         self.assertTrue(g.renew(self.vault, "codex", "example", []))

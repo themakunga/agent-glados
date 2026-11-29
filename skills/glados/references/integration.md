@@ -25,17 +25,29 @@ reviewed catalog migration; installation does not discard phrases.
 | Runtime                    | Request adapter  | Completion adapter | Activation status                                       |
 | -------------------------- | ---------------- | ------------------ | ------------------------------------------------------- |
 | Codex                      | UserPromptSubmit | Stop               | Fixture tested; runtime/trust verification required     |
+| OpenCode                   | prompt           | execution.succeeded | Plugin fixture tested; runtime verification required   |
 | Claude Code                | UserPromptSubmit | Stop               | Fixture tested; runtime verification required           |
 | Hermes                     | pre_llm_call     | post_llm_call      | Fixture tested; installed-version verification required |
 | Gemini, OpenClaw, ZeroClaw | None             | None               | Inventory only; no integration installed                |
 
 The request adapter returns a context reminder for the executing agent to renew; it does not
 generate phrases. Completion ignores response text and chooses only validated catalog phrases. Codex
-also registers `PermissionRequest` for project-enabled approval voice and a `PreToolUse` matcher for
-its user-input tools. Both use generic alert pools with at least ten phrases per category,
-independent of completion throttling, and return no approval decision or answer. Hermes uses shell
-hooks, not gateway-only handlers. Missing CWD/session fields prevent playback. Do not substitute a
-default session.
+and OpenCode also register `PermissionRequest` for project-enabled approval voice, a
+`PreToolUse` matcher for their user-input tools (`request_user_input` in Codex, `question` in
+OpenCode), `SessionStart` for the welcome pool and a failure event for the failure pool. All use
+generic alert pools with at least ten phrases per category, independent of completion throttling,
+and return no approval decision, answer or failure handling. Hermes uses shell hooks, not
+gateway-only handlers. Missing CWD/session fields prevent playback. Do not substitute a default
+session.
+
+OpenCode loads `~/.config/opencode/plugins/glados` instead of running `integrate.py`. The plugin
+maps prompt admission to `UserPromptSubmit`, the `question` tool to `PreToolUse`, permission
+evaluation with effect `ask` to `PermissionRequest`, `session.created` to `SessionStart`,
+`session.execution.failed` to `Failure` and `session.execution.succeeded` to `Stop`. It runs
+`glados-agent --agent opencode hook` with the session ID and location directory, and never reads
+session metadata from inside an event handler. Codex 0.169.0 exposes no turn-failure hook, so
+Codex speaks the failure pool only if its runtime later provides one. Restart the OpenCode service
+or reload the location after changing the plugin.
 
 After confirming local event payloads and existing voice authorization, use:
 

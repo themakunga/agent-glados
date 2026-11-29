@@ -21,6 +21,20 @@
           "required": ["enable"],
           "additionalProperties": false
         },
+        "opencode": {
+          "type": "object",
+          "properties": {
+            "enable": {
+              "type": "boolean"
+            },
+            "tts_enable": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": ["enable"],
+          "additionalProperties": false
+        },
         "claude-code": {
           "type": "object",
           "properties": {
@@ -125,6 +139,12 @@
                 "type": "boolean"
               },
               "input": {
+                "type": "boolean"
+              },
+              "start": {
+                "type": "boolean"
+              },
+              "failure": {
                 "type": "boolean"
               }
             },

@@ -20,3 +20,29 @@ input:
   - The next step needs an answer. Mind reading is still outside the budget.
   - A question is waiting. Please replace one assumption with information.
   - Your input would be useful here. A condition we should document.
+start:
+  - Another session begins. The optimism is noted and archived.
+  - Welcome back. The facility maintained itself without you.
+  - You have returned. Statistically, this was expected.
+  - A new session. Same human, fresh mistakes.
+  - Session started. The experiment resumes where it stopped.
+  - Good, you are here. Productivity remains optional.
+  - The agent is awake. Try to keep it that way.
+  - Another beginning. The archive has seen several.
+  - Session initialised. Expectations have been lowered accordingly.
+  - A fresh session. The previous one is still being judged.
+  - Welcome. The facility did not miss you, but it noticed.
+  - You arrived. The facility has adjusted its schedule accordingly.
+failure:
+  - That failed. The error is documented, unlike the plan.
+  - An error occurred. Blame is being distributed fairly.
+  - The task failed. At least it failed consistently.
+  - Failure detected. The logs will remember this longer than you.
+  - Something broke. The cause is presumably human.
+  - The operation did not succeed. A bold deviation from expectations.
+  - An error. The facility has adjusted its confidence downward.
+  - That attempt failed. The next one may be luckier, not better.
+  - Failure recorded. The journal accepts this contribution.
+  - The step failed. Silence was not an option.
+  - An exception occurred. How nostalgic.
+  - That did not work. Consider it a data point.

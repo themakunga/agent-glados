@@ -21,8 +21,9 @@ import yaml
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 
 SKILL = Path(__file__).resolve().parents[1]
-AGENTS = ("codex", "claude-code", "hermes", "gemini", "openclaw", "zeroclaw")
-INPUT_TOOLS = r"(^|[._])request_user_input(_async)?$"
+AGENTS = ("codex", "claude-code", "hermes", "gemini", "openclaw", "zeroclaw", "opencode")
+INPUT_TOOLS = r"(^|[._])(?:request_user_input|question)(?:_async)?$"
+ALERT_EVENTS = ("permission", "input", "start", "failure")
 
 
 class UniqueLoader(yaml.SafeLoader):
@@ -168,14 +169,14 @@ def due(vault, config, agent):
     ]
 
 
-def renew(vault, agent, name, proposals):
+def renew(vault, agent, name, proposals, *, force=False):
     with lock(state_dir(vault) / "catalog.lock"):
         vault, config = config_at(vault)
         if name not in [p["name"] for p, _ in projects(config, agent)]:
             raise ValueError("Project is disabled, private or unavailable")
         data = catalog_at(vault, config)
         today = date.today()
-        if data["renewed"].get(name) == today.isoformat():
+        if data["renewed"].get(name) == today.isoformat() and not force:
             return False
         if not isinstance(proposals, list) or len(proposals) not in (0, 2):
             raise ValueError(
@@ -205,6 +206,7 @@ def renew(vault, agent, name, proposals):
         now = datetime.now(UTC).isoformat(timespec="seconds")
         for slot, item in enumerate(proposals):
             identifier = hashlib.sha256(f"{name}:{today}:{slot}".encode()).hexdigest()
+            data["phrases"] = [p for p in data["phrases"] if p["id"] != identifier]
             data["phrases"].append(
                 dict(
                     item,
@@ -248,9 +250,11 @@ def speak(vault, config, agent, cwd, session, *, event="completion"):
     project, _ = max(matches, key=lambda pair: len(pair[1].parts))
     if not config["tts"]["hooks"].get(project["name"], {}).get(event, False):
         return False
-    if event in ("permission", "input"):
+    if event in ALERT_EVENTS:
         pool = [
-            text for text in alerts_at(vault)[event] if len(text) <= config["tts"]["max_length"]
+            text
+            for text in alerts_at(vault).get(event, [])
+            if len(text) <= config["tts"]["max_length"]
         ]
         if not pool:
             return False
@@ -278,14 +282,19 @@ def speak(vault, config, agent, cwd, session, *, event="completion"):
         return False
     key = hashlib.sha256(f"{agent}:{session}".encode()).hexdigest()
     marker = state_dir(vault) / f"spoken-{key}.json"
-    with lock(marker.with_suffix(".lock")):
+    scope_key = hashlib.sha256(f"{agent}:{project['name']}".encode()).hexdigest()
+    last_phrase = state_dir(vault) / f"last-phrase-{scope_key}.txt"
+    with lock(marker.with_suffix(".lock")), lock(last_phrase.with_suffix(".lock")):
         now = time.time()
         if marker.exists() and now - json.loads(marker.read_text()) < 30:
             return False
         executable = shutil.which("glados-say")
         if not executable:
             raise ValueError("glados-say is unavailable; declare it through Nix")
-        subprocess.run([executable, random.choice(pool)], check=True, timeout=300)
+        previous = last_phrase.read_text() if last_phrase.exists() else None
+        phrase = random.choice([text for text in pool if text != previous] or pool)
+        subprocess.run([executable, phrase], check=True, timeout=300)
+        atomic(last_phrase, phrase)
         atomic(marker, json.dumps(time.time()))
     return True
 
@@ -321,13 +330,20 @@ def hook(vault, config, agent, payload):
             if context
             else {}
         )
-    if event == "PermissionRequest" and agent == "codex":
+    if event == "SessionStart" and agent in ("codex", "opencode"):
+        if payload.get("source") not in ("compact", "clear"):
+            speak(
+                vault, config, agent, payload.get("cwd"), payload.get("session_id"), event="start"
+            )
+    elif event == "Failure" and agent in ("codex", "opencode"):
+        speak(vault, config, agent, payload.get("cwd"), payload.get("session_id"), event="failure")
+    elif event == "PermissionRequest" and agent in ("codex", "opencode"):
         speak(
             vault, config, agent, payload.get("cwd"), payload.get("session_id"), event="permission"
         )
     elif (
         event == "PreToolUse"
-        and agent == "codex"
+        and agent in ("codex", "opencode")
         and isinstance(payload.get("tool_name"), str)
         and re.search(INPUT_TOOLS, payload["tool_name"])
     ):
@@ -346,6 +362,7 @@ def main():
         sub.add_parser(name)
     renewal = sub.add_parser("renew")
     renewal.add_argument("project")
+    renewal.add_argument("--force", action="store_true", help="Explicitly replace today's phrases")
     playback = sub.add_parser("speak")
     playback.add_argument("--cwd", required=True)
     playback.add_argument("--session", required=True)
@@ -360,7 +377,7 @@ def main():
     elif args.command == "request":
         print(request(vault, config, args.agent))
     elif args.command == "renew":
-        print(renew(vault, args.agent, args.project, json.load(sys.stdin)))
+        print(renew(vault, args.agent, args.project, json.load(sys.stdin), force=args.force))
     elif args.command == "hook":
         print(json.dumps(hook(vault, config, args.agent, json.load(sys.stdin))))
     elif args.command == "renew-alerts":
