@@ -187,6 +187,7 @@ class CatalogTests(unittest.TestCase):
             patch.object(g.shutil, "which", return_value="glados-say"),
             patch.object(g.random, "choice", side_effect=lambda pool: pool[0]),
             patch.object(g.subprocess, "run") as run,
+            patch.object(g.time, "time", side_effect=range(1000, 3000, 30)),
         ):
             for event in ("permission", "input"):
                 for _ in range(3):
@@ -217,6 +218,31 @@ class CatalogTests(unittest.TestCase):
                 self.assertNotEqual(spoken[-1], run.call_args.args[0][1])
             self.assertEqual(run.call_count, 8)
         self.assertFalse(list(g.state_dir(self.vault).glob("spoken-*")))
+
+    def test_permission_cooldown_across_sessions_and_failed_playback(self):
+        self.config["tts"]["enable"] = True
+        self.config["tts"]["hooks"]["example"]["permission"] = True
+        self.config["agents"]["opencode"] = {"enable": True, "tts_enable": True}
+        with (
+            patch.object(g.shutil, "which", return_value="glados-say"),
+            patch.object(g.subprocess, "run") as run,
+            patch.object(g.time, "time", return_value=1000) as clock,
+        ):
+            for agent in ("codex", "opencode"):
+                with self.subTest(agent=agent):
+                    clock.return_value = 1000
+                    args = (self.vault, self.config, agent, str(self.project))
+                    self.assertTrue(g.speak(*args, "one", event="permission"))
+                    clock.return_value = 1029.999
+                    self.assertFalse(g.speak(*args, "two", event="permission"))
+                    clock.return_value = 1030
+                    run.side_effect = g.subprocess.CalledProcessError(1, "glados-say")
+                    with self.assertRaises(g.subprocess.CalledProcessError):
+                        g.speak(*args, "two", event="permission")
+                    run.side_effect = None
+                    self.assertTrue(g.speak(*args, "two", event="permission"))
+                    self.assertFalse(g.speak(*args, "three", event="permission"))
+            self.assertEqual(run.call_count, 6)
 
     def test_input_hook_is_scoped_and_never_reads_the_question(self):
         self.config["tts"]["enable"] = True
@@ -357,7 +383,7 @@ class CatalogTests(unittest.TestCase):
             self.assertFalse(
                 g.speak(self.vault, self.config, "codex", str(self.project), "session")
             )
-            self.assertEqual(run.call_count, 3)
+            self.assertEqual(run.call_count, 2)
             settings["permission"] = False
             g.hook(self.vault, self.config, "codex", payload)
             settings["permission"] = True
@@ -367,7 +393,7 @@ class CatalogTests(unittest.TestCase):
             self.config["agents"]["codex"]["tts_enable"] = True
             self.config["tts"]["max_length"] = 5
             g.hook(self.vault, self.config, "codex", payload)
-            self.assertEqual(run.call_count, 3)
+            self.assertEqual(run.call_count, 2)
 
     def test_migration_filters_and_preserves_legacy(self):
         legacy = self.home / ".vaults/journal"

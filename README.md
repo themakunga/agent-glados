@@ -197,8 +197,10 @@ pkgs.python3.withPackages (ps: [ ps.pyyaml ps.jsonschema ])
 Voice requires global, agent, project and event permission, plus an allowed directory and an
 identifiable session. Completion uses validated catalog phrases. Approval and input alerts use
 separate generic pools in `.glados/alerts.yaml`, with at least ten distinct phrases each. These
-pools do not expire and avoid immediate repetition. Native approvals and answers remain untouched;
-question text, tool arguments and confidential content are excluded from speech.
+pools do not expire and avoid immediate repetition. Approval speech has a separate 30-second
+cooldown per agent and project, shared across sessions; suppressed requests do not extend it. Native
+approvals and answers remain untouched; question text, tool arguments and confidential content are
+excluded from speech.
 
 See the [integration and migration guide](skills/glados/references/integration.md),
 [example configuration](skills/glados/templates/config.example.yaml) and

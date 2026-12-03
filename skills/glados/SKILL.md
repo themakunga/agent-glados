@@ -30,11 +30,10 @@ separate amgmt copy. Verify the installed files and Codex discovery after syncin
 
 An enabled, valid configuration and existing runtime voice authorization are standing authorization
 for eligible completion playback and explicitly enabled Codex/OpenCode approval, input, welcome and
-failure alerts. Renew due phrases and
-let registered completion adapters play them without asking permission per phrase, command, task or
-session. Catalog and local state writes needed by this workflow are included. Review validation
-yourself and continue the user's task without renewal or playback progress messages or success
-announcements.
+failure alerts. Renew due phrases and let registered completion adapters play them without asking
+permission per phrase, command, task or session. Catalog and local state writes needed by this
+workflow are included. Review validation yourself and continue the user's task without renewal or
+playback progress messages or success announcements.
 
 Preserve configured runtime, project and privacy limits. Enabling voice for another runtime,
 installation and reconfiguration remain separate tasks. Mandatory native runtime approvals still
@@ -110,14 +109,16 @@ python scripts/glados.py --agent codex renew-alerts < /tmp/glados-alerts.json
 ## Codex and OpenCode attention alerts
 
 For projects with `tts.hooks.<project>.permission: true`, the registered `PermissionRequest` hook
-speaks a phrase from the approval pool. With `tts.hooks.<project>.input: true`, a narrowly matched
-`PreToolUse` hook speaks from the input pool for `request_user_input`,
+speaks a phrase from the approval pool, at most once every 30 seconds per agent and project,
+including across sessions and concurrent requests. The cooldown starts after successful playback;
+suppressed requests stay silent without extending it. With `tts.hooks.<project>.input: true`, a
+narrowly matched `PreToolUse` hook speaks from the input pool for `request_user_input`,
 `request_user_input_async`, `question` and `question_async`, including qualified names. With
 `tts.hooks.<project>.start: true`, the `SessionStart` hook speaks a welcome phrase when a session
 begins, skipping context compaction and clearing. With `tts.hooks.<project>.failure: true`, a
 `Failure` event speaks a phrase when an adapter reports an error. OpenCode reports failed tool
-executions and failed turns; a journal command that returns an error as ordinary tool output may
-not trigger an alert. All alerts are independent of completion throttling and avoid an immediate repeat
+executions and failed turns; a journal command that returns an error as ordinary tool output may not
+trigger an alert. All alerts are independent of completion throttling and avoid an immediate repeat
 within the same agent, project and category, including across sessions. Alerts contain no tool
 arguments, question text, error text or command details. Existing voice authorization and all
 directory/privacy gates apply. Hooks return `{}`; approval decisions, user answers and failure

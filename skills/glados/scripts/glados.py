@@ -263,11 +263,20 @@ def speak(vault, config, agent, cwd, session, *, event="completion"):
             raise ValueError("glados-say is unavailable; declare it through Nix")
         key = hashlib.sha256(f"{agent}:{project['name']}:{event}".encode()).hexdigest()
         previous_path = state_dir(vault) / f"last-alert-{key}.txt"
+        marker = previous_path.with_suffix(".json")
         with lock(previous_path.with_suffix(".lock")):
+            if (
+                event == "permission"
+                and marker.exists()
+                and time.time() - json.loads(marker.read_text()) < 30
+            ):
+                return False
             previous = previous_path.read_text() if previous_path.exists() else None
             phrase = random.choice([text for text in pool if text != previous] or pool)
             subprocess.run([executable, phrase], check=True, timeout=300)
             atomic(previous_path, phrase)
+            if event == "permission":
+                atomic(marker, json.dumps(time.time()))
         return True
     pool = [
         p["phrase"]
