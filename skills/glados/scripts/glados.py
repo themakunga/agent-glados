@@ -140,6 +140,16 @@ def state_dir(vault):
     return Path.home() / ".local/state/glados" / key
 
 
+def voice(vault, action):
+    marker = state_dir(vault) / "voice-paused"
+    with lock(marker.with_suffix(".lock")):
+        if action == "pause":
+            atomic(marker, "paused\n")
+        elif action == "resume":
+            marker.unlink(missing_ok=True)
+        return "paused" if marker.exists() else "unpaused"
+
+
 @contextmanager
 def lock(path):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -236,6 +246,7 @@ def speak(vault, config, agent, cwd, session, *, event="completion"):
         or not cwd
         or not config["tts"]["enable"]
         or not config["agents"].get(agent, {}).get("tts_enable", False)
+        or (state_dir(vault) / "voice-paused").exists()
     ):
         return False
     cwd = Path(cwd).resolve(strict=True)
@@ -265,6 +276,8 @@ def speak(vault, config, agent, cwd, session, *, event="completion"):
         previous_path = state_dir(vault) / f"last-alert-{key}.txt"
         marker = previous_path.with_suffix(".json")
         with lock(previous_path.with_suffix(".lock")):
+            if voice(vault, "status") == "paused":
+                return False
             if (
                 event == "permission"
                 and marker.exists()
@@ -294,6 +307,8 @@ def speak(vault, config, agent, cwd, session, *, event="completion"):
     scope_key = hashlib.sha256(f"{agent}:{project['name']}".encode()).hexdigest()
     last_phrase = state_dir(vault) / f"last-phrase-{scope_key}.txt"
     with lock(marker.with_suffix(".lock")), lock(last_phrase.with_suffix(".lock")):
+        if voice(vault, "status") == "paused":
+            return False
         now = time.time()
         if marker.exists() and now - json.loads(marker.read_text()) < 30:
             return False
@@ -375,6 +390,8 @@ def main():
     playback = sub.add_parser("speak")
     playback.add_argument("--cwd", required=True)
     playback.add_argument("--session", required=True)
+    control = sub.add_parser("voice", help="Pause, resume or inspect local voice notifications")
+    control.add_argument("action", choices=("pause", "resume", "status"))
     args = parser.parse_args()
     vault, config = config_at(args.vault)
     if args.command == "validate":
@@ -391,6 +408,8 @@ def main():
         print(json.dumps(hook(vault, config, args.agent, json.load(sys.stdin))))
     elif args.command == "renew-alerts":
         renew_alerts(vault, json.load(sys.stdin))
+    elif args.command == "voice":
+        print(voice(vault, args.action))
     else:
         speak(vault, config, args.agent, args.cwd, args.session)
 

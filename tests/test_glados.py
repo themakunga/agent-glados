@@ -107,6 +107,50 @@ class CatalogTests(unittest.TestCase):
         self.assertIn("SessionStart", hooks)
         self.assertEqual(hooks["PreToolUse"][0]["matcher"], g.INPUT_TOOLS)
 
+    def test_voice_pause_silences_all_events_and_agents_without_changing_config(self):
+        renew_once(self.vault)
+        self.config["tts"]["enable"] = True
+        self.config["tts"]["hooks"]["example"].update(
+            dict.fromkeys(("completion", *g.ALERT_EVENTS), True)
+        )
+        self.config["agents"]["opencode"] = {"enable": True, "tts_enable": True}
+        self.save()
+        before = (self.vault / ".glados.config.yaml").read_bytes()
+        with (
+            patch.object(g.shutil, "which", return_value="glados-say"),
+            patch.object(g.subprocess, "run") as run,
+        ):
+            self.assertEqual(g.voice(self.vault, "status"), "unpaused")
+            for _ in range(2):
+                self.assertEqual(g.voice(self.vault, "pause"), "paused")
+            for agent in ("codex", "opencode"):
+                for event in ("completion", *g.ALERT_EVENTS):
+                    self.assertFalse(
+                        g.speak(self.vault, self.config, agent, str(self.project), "s", event=event)
+                    )
+            run.assert_not_called()
+            self.assertEqual(g.voice(self.vault, "status"), "paused")
+            for _ in range(2):
+                self.assertEqual(g.voice(self.vault, "resume"), "unpaused")
+            self.assertTrue(g.speak(self.vault, self.config, "codex", str(self.project), "s"))
+            self.config["agents"]["opencode"]["tts_enable"] = False
+            self.assertFalse(g.speak(self.vault, self.config, "opencode", str(self.project), "s"))
+            self.assertEqual(run.call_count, 1)
+        self.assertEqual((self.vault / ".glados.config.yaml").read_bytes(), before)
+
+    def test_voice_cli_controls_persistent_local_state(self):
+        for action, expected in (("pause", "paused"), ("status", "paused"), ("resume", "unpaused")):
+            with (
+                patch.object(
+                    sys,
+                    "argv",
+                    ["glados.py", "--vault", str(self.vault), "--agent", "codex", "voice", action],
+                ),
+                patch("sys.stdout", new_callable=io.StringIO) as output,
+            ):
+                g.main()
+                self.assertEqual(output.getvalue().strip(), expected)
+
     def test_welcome_and_failure_hooks_use_their_pools(self):
         self.config["tts"]["enable"] = True
         settings = self.config["tts"]["hooks"]["example"]

@@ -206,6 +206,21 @@ See the [integration and migration guide](skills/glados/references/integration.m
 [example configuration](skills/glados/templates/config.example.yaml) and
 [compatibility evidence](skills/glados/references/inventory.md).
 
+### Pause voice notifications
+
+Ask the agent to pause notifications, resume voice or report voice status. The equivalent commands
+from the installed skill directory are:
+
+```sh
+python scripts/glados.py --agent opencode voice pause
+python scripts/glados.py --agent opencode voice resume
+python scripts/glados.py --agent opencode voice status
+```
+
+Use the executing runtime name. The pause is local to this user, host and vault, persists across
+sessions and silences every agent's future voice notifications, not native visual approvals. Already
+playing audio may finish. Resume preserves configured authorization and speech intervals.
+
 ## Repository reference
 
 | Path                               | Purpose                                     |

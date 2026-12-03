@@ -93,6 +93,26 @@ disabled nested projects remain silent. Missing session identity or matching phr
 Runtime state is local; playback is limited to once per 30 seconds per agent session, including
 parallel completion requests. Other agents remain silent unless their voice is enabled.
 
+## Pause and resume voice
+
+When the user asks to pause notifications, mute GLaDOS or stop voice, run:
+
+```sh
+python scripts/glados.py --agent opencode voice pause
+```
+
+Use the executing runtime name. Requests such as "pausa las notificaciones", "no me des
+notificaciones" or "silencia la voz" select `pause`; "activa la voz", "reanuda las notificaciones"
+or "vuelve a hablar" select `resume`. For voice status, select `status`. These commands return
+`paused` or `unpaused` and never speak.
+
+The pause persists across sessions for every agent and project using this vault on the current host
+and runtime user. It suppresses all future completion, approval, input, welcome and failure speech;
+an already playing phrase may finish. Native visual notifications and approvals remain unchanged.
+Resuming removes only the local pause: existing voice authorization, privacy gates and speech
+intervals still apply. Keep this runtime state local, outside synchronized configuration. Describe
+these controls without changing their state when the user only asks how to use them.
+
 ## Alert phrases
 
 Keep at least ten distinct, generic English phrases for each of `permission`, `input`, `start` and
