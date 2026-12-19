@@ -12,8 +12,8 @@ metadata:
 
 # GLaDOS
 
-Use the runtime's Python 3.11+ with PyYAML and jsonschema already provided. Keep personality in the
-configured document; do not copy it here.
+Use the host-provided `glados-agent` command, which supplies Python and its dependencies. Keep personality
+in the configured document; do not copy it here.
 
 ## Source and updates
 
@@ -49,10 +49,10 @@ authorize voice, or deploy another host.
 
 ## Daily renewal
 
-At each request, run from this skill directory:
+At each request, run:
 
 ```sh
-python scripts/glados.py --agent codex due
+glados-agent --agent codex due
 ```
 
 Use the executing runtime name: `claude-code`, `hermes`, `gemini`, `openclaw` or `zeroclaw`. Only
@@ -70,7 +70,7 @@ Write two distinct, short, dryly sarcastic English completion phrases and a topi
 Submit a JSON array on stdin:
 
 ```sh
-python scripts/glados.py --agent codex renew example < /tmp/glados-proposals.json
+glados-agent --agent codex renew example < /tmp/glados-proposals.json
 ```
 
 Each object has only `phrase` and `topic`. An inspected root with no usable context may submit `[]`.
@@ -84,7 +84,7 @@ Only the registered completion adapter invokes automatic playback. When the user
 check, run it under the existing voice authorization without another confirmation:
 
 ```sh
-python scripts/glados.py --agent codex speak --cwd /enabled/project --session SESSION_ID
+glados-agent --agent codex speak --cwd /enabled/project --session SESSION_ID
 ```
 
 Global, agent, per-agent `tts_enable`, project, TTS and completion settings must all allow playback.
@@ -98,7 +98,7 @@ parallel completion requests. Other agents remain silent unless their voice is e
 When the user asks to pause notifications, mute GLaDOS or stop voice, run:
 
 ```sh
-python scripts/glados.py --agent opencode voice pause
+glados-agent --agent opencode voice pause
 ```
 
 Use the executing runtime name. Requests such as "pausa las notificaciones", "no me des
@@ -123,7 +123,7 @@ Preserve existing valid phrases when replenishing a pool, and respect `tts.max_l
 complete four-pool JSON object through the helper:
 
 ```sh
-python scripts/glados.py --agent codex renew-alerts < /tmp/glados-alerts.json
+glados-agent --agent codex renew-alerts < /tmp/glados-alerts.json
 ```
 
 ## Codex and OpenCode attention alerts

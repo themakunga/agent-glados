@@ -212,9 +212,9 @@ Ask the agent to pause notifications, resume voice or report voice status. The e
 from the installed skill directory are:
 
 ```sh
-python scripts/glados.py --agent opencode voice pause
-python scripts/glados.py --agent opencode voice resume
-python scripts/glados.py --agent opencode voice status
+glados-agent --agent opencode voice pause
+glados-agent --agent opencode voice resume
+glados-agent --agent opencode voice status
 ```
 
 Use the executing runtime name. The pause is local to this user, host and vault, persists across
